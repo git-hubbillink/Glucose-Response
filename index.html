@@ -10,8 +10,15 @@
         .container { background-color: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
         .control-group { margin-bottom: 20px; }
         label { display: flex; justify-content: space-between; margin-bottom: 8px; font-weight: 600; }
-        input[type="range"] { width: 100%; }
-        canvas { max-width: 100%; margin-top: 20px; }
+        input[type="range"] { width: 100%; margin-bottom: 10px; }
+        
+        /* New Metrics Panel Styling */
+        .metrics-panel { background-color: #f8f9fa; padding: 15px; border-radius: 8px; margin-top: 10px; margin-bottom: 20px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; border: 1px solid #e9ecef; }
+        .metric-box { flex: 1; min-width: 30%; text-align: center; }
+        .metric-title { font-size: 0.85em; color: #6c757d; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 5px; }
+        .metric-value { font-size: 1.3em; font-weight: bold; }
+        
+        canvas { max-width: 100%; margin-top: 10px; }
     </style>
 </head>
 <body>
@@ -21,17 +28,32 @@
     
     <div class="control-group">
         <label for="carbsSlider">Carbohydrates (g): <span id="carbsVal">60</span></label>
-        <input type="range" id="carbsSlider" min="0" max="100" value="60">
+        <input type="range" id="carbsSlider" min="0" max="100" value="60" step="1">
     </div>
 
     <div class="control-group">
         <label for="proteinSlider">Protein (g): <span id="proteinVal">40</span></label>
-        <input type="range" id="proteinSlider" min="0" max="100" value="40">
+        <input type="range" id="proteinSlider" min="0" max="100" value="40" step="1">
     </div>
 
     <div class="control-group">
         <label for="exerciseSlider">Post-Meal Exercise (mins): <span id="exerciseVal">0</span></label>
-        <input type="range" id="exerciseSlider" min="0" max="60" value="0">
+        <input type="range" id="exerciseSlider" min="0" max="60" value="0" step="1">
+    </div>
+
+    <div class="metrics-panel">
+        <div class="metric-box">
+            <div class="metric-title">Peak Glucose</div>
+            <div class="metric-value" id="peakVal">--</div>
+        </div>
+        <div class="metric-box">
+            <div class="metric-title">Time to Peak</div>
+            <div class="metric-value" id="timeVal">--</div>
+        </div>
+        <div class="metric-box">
+            <div class="metric-title">Response</div>
+            <div class="metric-value" id="evalVal">--</div>
+        </div>
     </div>
 
     <canvas id="glucoseChart"></canvas>
@@ -49,12 +71,15 @@
     const proteinVal = document.getElementById('proteinVal');
     const exerciseVal = document.getElementById('exerciseVal');
 
+    const peakValEl = document.getElementById('peakVal');
+    const timeValEl = document.getElementById('timeVal');
+    const evalValEl = document.getElementById('evalVal');
+
     function calculateCurve(carbs, protein, exercise) {
         const data = [];
         const labels = [];
         const baseline = 90;
 
-        // Mathematical model for simulation
         const peakTime = Math.max(30, 45 + (protein * 0.5)); 
         let amplitude = (carbs * 1.5) - (protein * 0.4); 
         if (amplitude < 0) amplitude = 0;
@@ -62,15 +87,10 @@
         for (let t = 0; t <= 180; t += 5) {
             labels.push(t);
             
-            // Gamma variate curve formula for the spike
             let spike = amplitude * (t / peakTime) * Math.exp(1 - (t / peakTime));
-            
-            // Exercise accelerates clearance over time
             let exerciseEffect = (exercise * 0.6) * (t / 180);
-            
             let currentGlucose = baseline + spike - exerciseEffect;
             
-            // Set an absolute minimum baseline to prevent unrealistic drops
             if (currentGlucose < 80) currentGlucose = 80;
             
             data.push(currentGlucose);
@@ -89,6 +109,36 @@
 
         const chartData = calculateCurve(carbs, protein, exercise);
 
+        // Advanced Metrics Calculation
+        const maxGlucose = Math.max(...chartData.data);
+        const maxIndex = chartData.data.indexOf(maxGlucose);
+        const timeToPeak = chartData.labels[maxIndex];
+
+        // Update DOM Elements
+        peakValEl.textContent = Math.round(maxGlucose) + ' mg/dL';
+        timeValEl.textContent = timeToPeak + ' mins';
+
+        // Response Logic
+        let evaluation = "";
+        let evalColor = "";
+        
+        if (maxGlucose <= 120) {
+            evaluation = "Excellent Control";
+            evalColor = "#28a745"; // Green
+        } else if (maxGlucose <= 140) {
+            evaluation = "Good Control";
+            evalColor = "#17a2b8"; // Teal
+        } else if (maxGlucose <= 180) {
+            evaluation = "Moderate Excursion";
+            evalColor = "#d39e00"; // Dark Yellow/Gold
+        } else {
+            evaluation = "Severe Excursion";
+            evalColor = "#dc3545"; // Red
+        }
+
+        evalValEl.textContent = evaluation;
+        evalValEl.style.color = evalColor;
+
         if (glucoseChart) {
             glucoseChart.data.labels = chartData.labels;
             glucoseChart.data.datasets[0].data = chartData.data;
@@ -105,7 +155,9 @@
                         backgroundColor: 'rgba(0, 123, 255, 0.1)',
                         borderWidth: 2,
                         fill: true,
-                        tension: 0.4
+                        tension: 0.4,
+                        pointRadius: 3,
+                        pointBackgroundColor: '#007bff'
                     }]
                 },
                 options: {
@@ -132,7 +184,6 @@
         slider.addEventListener('input', updateChart);
     });
 
-    // Initial render
     updateChart();
 </script>
 </body>
