@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Post-Prandial Glucose Response Simulator</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; max-width: 800px; margin: 20px auto; padding: 20px; background-color: #f9f9f9; color: #333; }
+        .container { background-color: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .control-group { margin-bottom: 20px; }
+        label { display: flex; justify-content: space-between; margin-bottom: 8px; font-weight: 600; }
+        input[type="range"] { width: 100%; }
+        canvas { max-width: 100%; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Glucose Response Simulator</h2>
+    
+    <div class="control-group">
+        <label for="carbsSlider">Carbohydrates (g): <span id="carbsVal">60</span></label>
+        <input type="range" id="carbsSlider" min="0" max="100" value="60">
+    </div>
+
+    <div class="control-group">
+        <label for="proteinSlider">Protein (g): <span id="proteinVal">40</span></label>
+        <input type="range" id="proteinSlider" min="0" max="100" value="40">
+    </div>
+
+    <div class="control-group">
+        <label for="exerciseSlider">Post-Meal Exercise (mins): <span id="exerciseVal">0</span></label>
+        <input type="range" id="exerciseSlider" min="0" max="60" value="0">
+    </div>
+
+    <canvas id="glucoseChart"></canvas>
+</div>
+
+<script>
+    const ctx = document.getElementById('glucoseChart').getContext('2d');
+    let glucoseChart;
+
+    const carbsSlider = document.getElementById('carbsSlider');
+    const proteinSlider = document.getElementById('proteinSlider');
+    const exerciseSlider = document.getElementById('exerciseSlider');
+
+    const carbsVal = document.getElementById('carbsVal');
+    const proteinVal = document.getElementById('proteinVal');
+    const exerciseVal = document.getElementById('exerciseVal');
+
+    function calculateCurve(carbs, protein, exercise) {
+        const data = [];
+        const labels = [];
+        const baseline = 90;
+
+        // Mathematical model for simulation
+        const peakTime = Math.max(30, 45 + (protein * 0.5)); 
+        let amplitude = (carbs * 1.5) - (protein * 0.4); 
+        if (amplitude < 0) amplitude = 0;
+
+        for (let t = 0; t <= 180; t += 5) {
+            labels.push(t);
+            
+            // Gamma variate curve formula for the spike
+            let spike = amplitude * (t / peakTime) * Math.exp(1 - (t / peakTime));
+            
+            // Exercise accelerates clearance over time
+            let exerciseEffect = (exercise * 0.6) * (t / 180);
+            
+            let currentGlucose = baseline + spike - exerciseEffect;
+            
+            // Set an absolute minimum baseline to prevent unrealistic drops
+            if (currentGlucose < 80) currentGlucose = 80;
+            
+            data.push(currentGlucose);
+        }
+        return { labels, data };
+    }
+
+    function updateChart() {
+        const carbs = parseInt(carbsSlider.value);
+        const protein = parseInt(proteinSlider.value);
+        const exercise = parseInt(exerciseSlider.value);
+
+        carbsVal.textContent = carbs;
+        proteinVal.textContent = protein;
+        exerciseVal.textContent = exercise;
+
+        const chartData = calculateCurve(carbs, protein, exercise);
+
+        if (glucoseChart) {
+            glucoseChart.data.labels = chartData.labels;
+            glucoseChart.data.datasets[0].data = chartData.data;
+            glucoseChart.update();
+        } else {
+            glucoseChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: chartData.labels,
+                    datasets: [{
+                        label: 'Blood Glucose (mg/dL)',
+                        data: chartData.data,
+                        borderColor: '#007bff',
+                        backgroundColor: 'rgba(0, 123, 255, 0.1)',
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: {
+                        y: {
+                            min: 70,
+                            max: 200,
+                            title: { display: true, text: 'Glucose (mg/dL)' }
+                        },
+                        x: {
+                            title: { display: true, text: 'Time (minutes)' }
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false }
+                    }
+                }
+            });
+        }
+    }
+
+    [carbsSlider, proteinSlider, exerciseSlider].forEach(slider => {
+        slider.addEventListener('input', updateChart);
+    });
+
+    // Initial render
+    updateChart();
+</script>
+</body>
+</html>
